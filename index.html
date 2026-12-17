@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Icewind Dale EE — коды предметов</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f6f4ef; --fg: #1d1b18; --muted: #6b665d; --line: #dcd6ca;
+    --card: #fffdf8; --accent: #2f5d8a; --hover: #eef3f8; --ok: #2e7d32;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #15171a; --fg: #e6e2da; --muted: #9a958b; --line: #2c3036;
+      --card: #1c1f23; --accent: #7fb0e0; --hover: #232a33; --ok: #81c784;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  header { padding: 20px 16px 8px; max-width: 1100px; margin: 0 auto; }
+  h1 { font-size: 22px; margin: 0 0 6px; }
+  .hint { color: var(--muted); margin: 0 0 4px; }
+  code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; }
+  .controls {
+    position: sticky; top: 0; z-index: 2; background: var(--bg);
+    border-bottom: 1px solid var(--line);
+  }
+  .controls .row { max-width: 1100px; margin: 0 auto; padding: 10px 16px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  input[type=search], select {
+    font: inherit; color: inherit; background: var(--card);
+    border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px;
+  }
+  input[type=search] { flex: 1 1 260px; min-width: 0; }
+  select { flex: 0 1 240px; }
+  label.check { display: flex; gap: 6px; align-items: center; color: var(--muted); white-space: nowrap; }
+  .count { color: var(--muted); margin-left: auto; white-space: nowrap; }
+  main { max-width: 1100px; margin: 0 auto; padding: 8px 16px 40px; }
+  table { width: 100%; border-collapse: collapse; background: var(--card); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { font-size: 13px; color: var(--muted); font-weight: 600; background: var(--card); }
+  tbody tr.item { cursor: pointer; }
+  tbody tr.item:hover { background: var(--hover); }
+  td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  th.num { text-align: right; }
+  .code {
+    font: 600 14px ui-monospace, SFMono-Regular, Consolas, monospace; color: var(--accent);
+    background: none; border: 1px solid var(--line); border-radius: 6px; padding: 3px 7px; cursor: copy;
+  }
+  .code.copied { color: var(--ok); border-color: var(--ok); }
+  .en { color: var(--muted); font-size: 13px; }
+  .cat { color: var(--muted); font-size: 13px; }
+  tr.desc td { background: var(--bg); white-space: pre-wrap; color: var(--fg); font-size: 14px; }
+  .tag { display: inline-block; font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; margin-left: 6px; }
+  footer { max-width: 1100px; margin: 0 auto; padding: 0 16px 30px; color: var(--muted); font-size: 13px; }
+  @media (max-width: 700px) {
+    .hide-sm { display: none; }
+    th, td { padding: 7px 6px; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>Icewind Dale: Enhanced Edition — коды предметов</h1>
+  <p class="hint">В меню «ЧИТЫ» впишите в поле <code>КОД</code> или <code>КОД/кол-во</code> (например <code>AROW08/20</code>) и нажмите «Создать». В консоли: <code>C:CreateItem("AROW08", 20)</code>.</p>
+  <p class="hint">Нажмите на код, чтобы скопировать его, на строку — чтобы увидеть описание.</p>
+</header>
+<div class="controls">
+  <div class="row">
+    <input id="q" type="search" placeholder="Код или название (рус./англ.)" autocomplete="off" autofocus>
+    <select id="cat"><option value="">Все категории</option></select>
+    <label class="check"><input id="inDesc" type="checkbox"> искать в описании</label>
+    <label class="check"><input id="internal" type="checkbox"> служебные</label>
+    <span class="count" id="count"></span>
+  </div>
+</div>
+<main>
+  <table>
+    <thead>
+      <tr>
+        <th>Код</th>
+        <th>Название</th>
+        <th class="hide-sm">Категория</th>
+        <th class="num hide-sm">Цена</th>
+        <th class="num">В стопке</th>
+      </tr>
+    </thead>
+    <tbody id="rows"><tr><td colspan="5">Загрузка…</td></tr></tbody>
+  </table>
+</main>
+<footer id="footer"></footer>
+<script>
+(async () => {
+  const $ = (id) => document.getElementById(id);
+  const data = await fetch("./data/items.json").then((r) => r.json());
+  const cats = data.categories;
+  const items = data.items.map((it) => ({
+    ...it,
+    hay: `${it.code} ${it.ru} ${it.en}`.toLowerCase(),
+    hayDesc: it.desc.toLowerCase(),
+  }));
+
+  for (const [id, name] of Object.entries(cats).sort((a, b) => a[1].localeCompare(b[1], "ru"))) {
+    const opt = document.createElement("option");
+    opt.value = id;
+    opt.textContent = name;
+    $("cat").append(opt);
+  }
+  $("footer").textContent = `${data.game}. Данные извлечены из файлов игры (chitin.key, dialog.tlk). Всего записей: ${items.length}.`;
+
+  const params = new URLSearchParams(location.search);
+  $("q").value = params.get("q") || "";
+  $("cat").value = params.get("cat") || "";
+
+  const el = (tag, cls, text) => {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text !== undefined) e.textContent = text;
+    return e;
+  };
+
+  async function copy(btn, code) {
+    try {
+      await navigator.clipboard.writeText(code);
+    } catch {
+      const t = el("textarea");
+      t.value = code;
+      document.body.append(t);
+      t.select();
+      document.execCommand("copy");
+      t.remove();
+    }
+    btn.classList.add("copied");
+    btn.textContent = "скопировано";
+    setTimeout(() => { btn.classList.remove("copied"); btn.textContent = code; }, 1000);
+  }
+
+  function row(it) {
+    const tr = el("tr", "item");
+    const tdCode = el("td");
+    const btn = el("button", "code", it.code);
+    btn.title = "Скопировать код";
+    btn.addEventListener("click", (e) => { e.stopPropagation(); copy(btn, it.code); });
+    tdCode.append(btn);
+
+    const tdName = el("td");
+    tdName.append(document.createTextNode(it.ru || it.en));
+    if (it.internal) tdName.append(el("span", "tag", "служебный"));
+    if (it.en && it.en !== it.ru) {
+      tdName.append(el("br"));
+      tdName.append(el("span", "en", it.en));
+    }
+
+    tr.append(
+      tdCode,
+      tdName,
+      el("td", "cat hide-sm", cats[it.cat] || ""),
+      el("td", "num hide-sm", it.price ? it.price.toLocaleString("ru") : "—"),
+      el("td", "num", it.stack > 1 ? String(it.stack) : "1"),
+    );
+    tr.addEventListener("click", () => {
+      const next = tr.nextElementSibling;
+      if (next && next.classList.contains("desc")) { next.remove(); return; }
+      const d = el("tr", "desc");
+      const td = el("td", "", it.desc || "Описания нет.");
+      td.colSpan = 5;
+      d.append(td);
+      tr.after(d);
+    });
+    return tr;
+  }
+
+  function render() {
+    const words = $("q").value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const cat = $("cat").value;
+    const inDesc = $("inDesc").checked;
+    const showInternal = $("internal").checked;
+    const found = items.filter((it) =>
+      (showInternal || !it.internal) &&
+      (!cat || String(it.cat) === cat) &&
+      words.every((w) => it.hay.includes(w) || (inDesc && it.hayDesc.includes(w))));
+
+    const exact = words.length === 1 ? words[0].toUpperCase() : "";
+    if (exact) found.sort((a, b) => (b.code === exact) - (a.code === exact));
+
+    const frag = document.createDocumentFragment();
+    for (const it of found) frag.append(row(it));
+    $("rows").replaceChildren(frag);
+    if (!found.length) {
+      const tr = el("tr");
+      const td = el("td", "", "Ничего не найдено.");
+      td.colSpan = 5;
+      tr.append(td);
+      $("rows").append(tr);
+    }
+    $("count").textContent = `${found.length} шт.`;
+
+    const p = new URLSearchParams();
+    if ($("q").value.trim()) p.set("q", $("q").value.trim());
+    if (cat) p.set("cat", cat);
+    history.replaceState(null, "", p.toString() ? `?${p}` : location.pathname);
+  }
+
+  let timer;
+  $("q").addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(render, 120); });
+  for (const id of ["cat", "inDesc", "internal"]) $(id).addEventListener("change", render);
+  render();
+})();
+</script>
+</body>
+</html>
